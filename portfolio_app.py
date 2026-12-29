@@ -21,9 +21,11 @@ DEFAULTS = {"Min %": 2.0, "Max %": 20.0}
 def with_weights(df):
     df = df.copy()
     cash = df["Ticker"].fillna("").astype(str).str.upper().str.strip() == "CASH"
-    for col in LIMITS:  # blank gets the default, except on CASH
-        df[col] = pd.to_numeric(df[col], errors="coerce").astype(float) if col in df else np.nan
-        df.loc[df[col].isna() & ~cash, col] = DEFAULTS[col]
+    for col in LIMITS:
+        if col in df:  # keep exactly what was typed; blank means no limit
+            df[col] = pd.to_numeric(df[col], errors="coerce").astype(float)
+        else:  # first run only: start from the defaults, leaving CASH blank
+            df[col] = np.where(cash, np.nan, DEFAULTS[col])
     df["Ticker"] = df["Ticker"].fillna("").astype(str).str.upper().str.strip()
     df["Amount ($)"] = pd.to_numeric(df["Amount ($)"], errors="coerce").fillna(0.0).clip(lower=0).astype(float)
     total = df["Amount ($)"].sum()
@@ -133,7 +135,7 @@ if go:
     st.rerun()
 
 st.caption(f"Total: ${s.table['Amount ($)'].sum():,.2f}. Weights update when you press Go. "
-           "Add a row at the bottom. Type CASH for cash. Min and Max start at 2% and 20%. To delete rows, tick them on the left, press the bin icon, then Go.")
+           "Add a row at the bottom. Type CASH for cash. Min and Max start at 2% and 20%; a blank means no limit. To delete rows, tick them on the left, press the bin icon, then Go.")
 
 if not s.get("submitted"):
     st.stop()
