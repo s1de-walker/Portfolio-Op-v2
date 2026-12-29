@@ -20,6 +20,7 @@ DEFAULTS = {"Min %": 2.0, "Max %": 20.0}
 COLORS = ["#2563eb", "#9ca3af", "#0d9488", "#d97706", "#7c3aed", "#db2777"]
 CSS = """<style>
 header[data-testid="stHeader"] {display: none;}
+.st-key-q button kbd, .st-key-q button [data-testid*="hortcut"] {display: none;}
 .block-container {padding: 1.5rem 2rem 1rem; max-width: 1500px;}
 </style>"""
 
@@ -113,41 +114,62 @@ def growth(daily):
 
 
 SCOPE = """<style>
-body{margin:0;font:13px system-ui,sans-serif;color:#6b7280}
-b{display:inline-block;font-weight:500;padding:3px 8px;border-radius:4px;cursor:pointer}
-b.on{background:#2563eb;color:#fff}
-#info{margin:6px 0}svg{width:100%;height:320px}
-</style><div id="tabs"></div><div id="info"></div>
-<svg viewBox="0 0 600 120" preserveAspectRatio="none"><polyline fill="none" stroke="#2563eb"
-stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+body{margin:0;font:14px system-ui,sans-serif;color:#31333f}
+table{width:100%;border-collapse:collapse}
+td,th{height:24px;padding:0 10px;text-align:right;border-bottom:1px solid #eee}
+th{font-weight:500;color:#808495}td:first-child,th:first-child{text-align:left}
+tbody tr:hover{background:#eff6ff;cursor:crosshair}
+#pop{display:none;position:fixed;pointer-events:none;background:#fff;border:1px solid #d1d5db;
+border-radius:6px;box-shadow:0 4px 14px #0002;padding:4px}
+</style><table><thead><tr><th>Ticker</th><th>Amount ($)</th><th>Weight (%)</th></tr></thead>
+<tbody></tbody></table><div id="pop"></div>
 <script>
-const D=__DATA__, tabs=document.getElementById("tabs");
-function show(el,t){
-  const d=D[t], v=d.v, lo=Math.min(...v), hi=Math.max(...v), r=(v[v.length-1]/v[0]-1)*100;
-  document.querySelectorAll("b").forEach(x=>x.classList.toggle("on",x===el));
-  document.querySelector("polyline").setAttribute("points",
-    v.map((y,i)=>(i*600/(v.length-1))+","+(115-(y-lo)/((hi-lo)||1)*110)).join(" "));
-  document.getElementById("info").textContent=`${t}: ${r>=0?"+":""}${r.toFixed(1)}% from ${d.a} to ${d.b}. `+
-    `Last $${v[v.length-1].toFixed(2)}, high $${hi.toFixed(2)}, low $${lo.toFixed(2)}`;
+const ROWS=__ROWS__, D=__DATA__, pop=document.getElementById("pop");
+function draw(t){
+  const d=D[t]; if(!d) return "No price chart for "+t;
+  const v=d.v, lo=Math.min(...v), hi=Math.max(...v), r=(v[v.length-1]/v[0]-1)*100;
+  const y=p=>130-(p-lo)/((hi-lo)||1)*96, col=r>=0?"#15803d":"#dc2626";
+  let s=`<svg width="280" height="156" font-size="11" fill="#6b7280">
+  <text x="4" y="14" font-size="13" font-weight="600" fill="#111">${t}</text>
+  <text x="276" y="14" font-size="13" text-anchor="end" fill="${col}">${r>=0?"+":""}${r.toFixed(1)}%</text>`;
+  [hi,(hi+lo)/2,lo].forEach(p=>s+=`<path d="M4 ${y(p)}H232" stroke="#eee"/><text x="276" y="${y(p)+4}" text-anchor="end">$${p.toFixed(hi<20?2:0)}</text>`);
+  const pts=v.map((p,i)=>(4+i*228/(v.length-1))+","+y(p)).join(" ");
+  return s+`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4"/>
+  <text x="4" y="150">${d.a}</text><text x="232" y="150" text-anchor="end">${d.b}</text></svg>`;
 }
-Object.keys(D).forEach((t,i)=>{const el=document.createElement("b");el.textContent=t;
-  el.onmouseenter=el.onclick=()=>show(el,t);tabs.appendChild(el);if(!i)show(el,t);});
+ROWS.forEach(([t,a,w])=>{
+  const tr=document.querySelector("tbody").insertRow();
+  [t,a.toFixed(2),w.toFixed(2)].forEach(x=>tr.insertCell().textContent=x);
+  tr.onmouseenter=()=>{pop.innerHTML=draw(t);pop.style.display="block"};
+  tr.onmouseleave=()=>pop.style.display="none";
+  tr.onmousemove=e=>{
+    let x=e.clientX+16, y=e.clientY+16;
+    if(x+pop.offsetWidth>innerWidth) x=e.clientX-pop.offsetWidth-16;
+    if(y+pop.offsetHeight>innerHeight) y=e.clientY-pop.offsetHeight-16;
+    pop.style.left=x+"px"; pop.style.top=Math.max(y,0)+"px";
+  };
+});
+document.addEventListener("keydown",e=>{  // Q still works after clicking in the list
+  if(e.key.toLowerCase()==="q") window.parent.document.querySelector(".st-key-q button").click();
+});
 </script>"""
 
 
-def quickscope(tickers):
-    """Hover a ticker to see its last 2 years."""
-    try:
-        close = fetch(tuple(sorted(tickers)))  # one download for all of them
-    except Exception as e:
-        st.error(str(e))
-        return
+def quickscope(table):
+    """Holdings list where hovering a row shows its last 2 years."""
     data = {}
-    for t in tickers:
-        p = close[t].dropna()
+    for t in dict.fromkeys(table["Ticker"]):
+        if t in ("", "CASH"):
+            continue
+        try:
+            p = fetch((t,))[t].dropna()
+        except Exception:
+            continue  # the popup says there is no chart
         p = p[p.index >= p.index[-1] - pd.DateOffset(years=2)]
         data[t] = {"v": [round(float(x), 2) for x in p], "a": f"{p.index[0]:%b %Y}", "b": f"{p.index[-1]:%b %Y}"}
-    components.html(SCOPE.replace("__DATA__", json.dumps(data)), height=420)
+    rows = table[["Ticker", "Amount ($)", "Weight (%)"]].values.tolist()
+    components.html(SCOPE.replace("__ROWS__", json.dumps(rows)).replace("__DATA__", json.dumps(data)),
+                    height=max(25 * len(rows) + 40, 220))
 
 
 def toggle_scope():
@@ -184,22 +206,31 @@ with left:
     head.subheader("My portfolio", help="The total is 100%. Weights update when you press Go. Add a row at the bottom. "
                    "Type CASH for cash. Min and Max start at 2% and 20%; a blank means no limit. "
                    "To delete rows, tick them on the left, press the bin icon, then Go.")
-    button.button("Quickscope", shortcut="Q", on_click=toggle_scope, width="stretch",
+    button.button("Q", key="q", shortcut="Q", help="Quickscope", on_click=toggle_scope, width="stretch",
                   type="primary" if s.get("scope") else "secondary")
 
-with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
-    edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
-                            row_height=24, hide_index=True, disabled=["Weight (%)"], width="stretch",
-                            column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
-                            column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
-                                           "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
-                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c])
-                                              for c in LIMITS}})
-    go_col, a, b = st.columns([1, 2, 2], vertical_alignment="center")
-    go = go_col.form_submit_button("Go", type="primary", width="stretch")
-    index = a.text_input("Compare with", "SPY", label_visibility="collapsed").upper().strip() or "SPY"
-    years = b.selectbox("History", [1, 3, 5], format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}",
-                        label_visibility="collapsed")
+s.setdefault("bench", "SPY")
+s.setdefault("years", 1)
+s.bench, s.years = s.bench, s.years  # keep both while the editor is hidden
+go = False
+index, years = s.bench.upper().strip() or "SPY", s.years
+if s.get("scope"):
+    with left:
+        quickscope(s.table)
+else:
+    with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
+        edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
+                                row_height=24, hide_index=True, disabled=["Weight (%)"], width="stretch",
+                                column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
+                                column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
+                                               "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
+                                               **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c])
+                                                  for c in LIMITS}})
+        go_col, a, b = st.columns([1, 2, 2], vertical_alignment="center")
+        go = go_col.form_submit_button("Go", type="primary", width="stretch")
+        index = a.text_input("Compare with", key="bench", label_visibility="collapsed").upper().strip() or "SPY"
+        years = b.selectbox("History", [1, 3, 5], key="years", format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}",
+                            label_visibility="collapsed")
 
 if go:
     s.table = with_weights(edited)
@@ -210,12 +241,6 @@ if go:
     s.submitted = held.to_dict() if held["Amount ($)"].sum() > 0 else None
     t[["Ticker", "Amount ($)"] + LIMITS].to_csv(SAVE, index=False)
     st.rerun()
-
-if s.get("scope"):
-    with right:
-        st.subheader("Quickscope")
-        quickscope([t for t in dict.fromkeys(s.table["Ticker"]) if t not in ("", "CASH")])
-        st.caption("Hover a ticker. Press Q to go back.")
 
 if not s.get("submitted"):
     st.stop()
@@ -265,8 +290,6 @@ with left:
         if start > prices.index[0]:
             st.caption(f"{young} has prices from {start:%d %b %Y}. Before that, {old}'s daily moves are used.")
 
-if s.get("scope"):
-    st.stop()
 right.subheader("Portfolio optimization")
 # cash stays at your current share, moved only if its own Min or Max requires it
 cash = float(np.clip(weights["CASH"], low["CASH"], high["CASH"])) if "CASH" in weights else 0.0
