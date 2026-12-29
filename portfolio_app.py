@@ -8,13 +8,19 @@ import yfinance as yf
 from scipy.optimize import minimize
 
 SAVE = Path(__file__).with_name("holdings.csv")
+PROXY = {"FGDL": "GLD"}  # fund: similar older fund used to fill in missing early history
 CASH_RATE = 0.035  # used for Sharpe, and as the return on a CASH row
 START = {"EQWL": 1700, "URTH": 1500, "IXUS": 1400, "SCHD": 1000, "IXC": 700, "VYMI": 600,
          "IXJ": 400, "JXI": 300, "BOTZ": 200, "UFOX": 200, "FGDL": 500, "GLD": 500, "CASH": 1000}
 
 
+LIMITS = ["Min %", "Max %"]
+
+
 def with_weights(df):
     df = df.copy()
+    for col in LIMITS:  # blank means no limit
+        df[col] = pd.to_numeric(df[col], errors="coerce").astype(float) if col in df else np.nan
     df["Ticker"] = df["Ticker"].fillna("").astype(str).str.upper().str.strip()
     df["Amount ($)"] = pd.to_numeric(df["Amount ($)"], errors="coerce").fillna(0.0).clip(lower=0).astype(float)
     total = df["Amount ($)"].sum()
@@ -34,8 +40,22 @@ def fetch(tickers):
     return close
 
 
-def optimise(returns):
-    """Long-only weights that add to 1, no other limits."""
+def backfill(close):
+    """Extend a young fund's prices backwards using its proxy's daily moves."""
+    close, notes = close.copy(), []
+    for young, old in PROXY.items():
+        if young not in close or old not in close:
+            continue
+        start, older = close[young].first_valid_index(), close[old].first_valid_index()
+        if older < start:
+            scale = close.at[start, young] / close[old].ffill().at[start]
+            close.loc[close.index < start, young] = close[old] * scale
+            notes.append((young, old, start))
+    return close, notes
+
+
+def optimise(returns, lo, hi):
+    """Weights that add to 1 and stay between lo and hi for each fund."""
     mu, cov, n = returns.mean().values * 252, returns.cov().values * 252, returns.shape[1]
     vol = lambda w: np.sqrt(w @ cov @ w)
 
@@ -46,14 +66,21 @@ def optimise(returns):
     goals = {"Min volatility": lambda w: (w @ cov @ w) * 100,
              "Max Sharpe": lambda w: -(w @ mu - CASH_RATE) / vol(w),
              "Risk parity": parity}
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    if lo.sum() > 1 + 1e-9:
+        raise ValueError("Your Min % values add up to more than what is available. Lower some.")
+    if hi.sum() < 1 - 1e-9:
+        raise ValueError("Your Max % values are too low to add up to 100%. Raise some or leave them blank.")
+    room = hi - lo
+    start = lo + room * ((1 - lo.sum()) / room.sum()) if room.sum() > 0 else lo
     out = {}
     for name, goal in goals.items():
-        res = minimize(goal, np.full(n, 1 / n), method="SLSQP", bounds=[(0, 1)] * n,
+        res = minimize(goal, start, method="SLSQP", bounds=list(zip(lo, hi)),
                        constraints={"type": "eq", "fun": lambda w: w.sum() - 1},
                        options={"ftol": 1e-12, "maxiter": 1000})
         if not res.success:
             raise ValueError(f"{name} could not be calculated: {res.message}")
-        w = np.clip(res.x, 0, None)
+        w = np.clip(res.x, lo, hi)
         out[name] = pd.Series(w / w.sum(), index=returns.columns)
     return out
 
@@ -85,20 +112,25 @@ if "table" not in s:
 with st.form("holdings"):  # editing inside a form does not rerun the page
     edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
                             hide_index=True, disabled=["Weight (%)"], width="stretch",
+                            column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
                             column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
-                                           "Weight (%)": st.column_config.NumberColumn(format="%.2f")})
+                                           "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
+                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100)
+                                              for c in LIMITS}})
     go = st.form_submit_button("Go", type="primary")
 
 if go:
     s.table = with_weights(edited)
     s.version += 1  # show the table again with the new weights
-    held = s.table[(s.table["Ticker"] != "") & (s.table["Amount ($)"] > 0)]
-    s.submitted = held.groupby("Ticker")["Amount ($)"].sum().to_dict()
-    s.table[["Ticker", "Amount ($)"]].to_csv(SAVE, index=False)
+    t = s.table
+    used = (t["Ticker"] != "") & ((t["Amount ($)"] > 0) | (t["Min %"] > 0) | t["Max %"].notna())
+    held = t[used].groupby("Ticker").agg({"Amount ($)": "sum", "Min %": "max", "Max %": "min"})
+    s.submitted = held.to_dict() if held["Amount ($)"].sum() > 0 else None
+    t[["Ticker", "Amount ($)"] + LIMITS].to_csv(SAVE, index=False)
     st.rerun()
 
 st.caption(f"Total: ${s.table['Amount ($)'].sum():,.2f}. Weights update when you press Go. "
-           "Add a row at the bottom. Type CASH for cash.")
+           "Add a row at the bottom. Type CASH for cash. Blank Min or Max means no limit.")
 
 if not s.get("submitted"):
     st.stop()
@@ -109,16 +141,22 @@ with st.form("settings"):  # nothing reruns until Update is pressed
     years = right.selectbox("History", [1, 3, 5], format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}")
     st.form_submit_button("Update")
 
-amounts = pd.Series(s.submitted)
+held = pd.DataFrame(s.submitted)
+low = held["Min %"].fillna(0) / 100
+high = held["Max %"].fillna(100) / 100
+if (low > high).any():
+    st.error(f"Min % is above Max % for: {', '.join(held.index[low > high])}")
+    st.stop()
+amounts = held["Amount ($)"]
 weights = amounts / amounts.sum()
 funds = [t for t in weights.index if t != "CASH"]
 if not funds:
     st.warning("Add at least one ETF or stock.")
     st.stop()
 
-tickers = tuple(sorted(set(funds + [index])))
+tickers = tuple(sorted(set(funds + [index] + [PROXY[t] for t in funds if t in PROXY])))
 try:
-    close = fetch(tickers)
+    close, filled = backfill(fetch(tickers))
 except Exception as e:
     st.error(str(e))
     st.stop()
@@ -131,8 +169,13 @@ if len(returns) < 30:
     st.error("Less than 30 days of shared price history.")
     st.stop()
 if first > wanted + pd.Timedelta(days=7):
-    young = max(tickers, key=lambda t: close[t].first_valid_index())
-    st.warning(f"{young} only has prices from {first:%d %b %Y}, so everything starts there.")
+    young = [f"{t} (from {close[t].first_valid_index():%d %b %Y})" for t in tickers
+             if close[t].first_valid_index() > wanted + pd.Timedelta(days=7)]
+    st.warning(f"Full data not available for {', '.join(young)}. Find a proxy or remove it. "
+               f"For now, everything starts on {first:%d %b %Y}.")
+for young, old, start in filled:
+    if start > prices.index[0]:
+        st.info(f"{young} has prices from {start:%d %b %Y}. Before that, {old}'s daily moves are used.")
 if "CASH" in weights:
     returns["CASH"] = CASH_RATE / 252
 
@@ -144,9 +187,13 @@ st.line_chart(growth(compare), y_label="Return %")
 st.dataframe(metrics(compare), width="stretch")
 
 st.header("Portfolio optimization")
-cash = weights.get("CASH", 0.0)
+# cash stays at your current share, moved only if its own Min or Max requires it
+cash = float(np.clip(weights["CASH"], low["CASH"], high["CASH"])) if "CASH" in weights else 0.0
+if cash > 1 - 1e-9:
+    st.warning("Cash is 100%, so there is nothing to optimise.")
+    st.stop()
 try:
-    best = optimise(returns[funds])
+    best = optimise(returns[funds], low[funds] / (1 - cash), (high[funds] / (1 - cash)).clip(upper=1))
 except ValueError as e:
     st.error(str(e))
     st.stop()
@@ -154,7 +201,7 @@ except ValueError as e:
 table = {"Current": weights}
 for name, w in best.items():
     w = w * (1 - cash)
-    if cash:
+    if "CASH" in weights:
         w["CASH"] = cash
     table[name] = w.reindex(weights.index)
 table = pd.DataFrame(table)
