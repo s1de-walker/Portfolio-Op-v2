@@ -22,6 +22,8 @@ CSS = """<style>
 header[data-testid="stHeader"] {display: none;}
 .st-key-q button kbd, .st-key-q button [data-testid*="hortcut"] {display: none;}
 .block-container {padding: 1.5rem 2rem 1rem; max-width: 1500px;}
+.st-key-q {width: 32px !important; margin-left: auto;}
+.st-key-q button {width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 8px;}
 </style>"""
 
 
@@ -178,7 +180,7 @@ def weight_bars(table):
                                 label_visibility="collapsed", key="bars") or "Average weight"
     data = pd.DataFrame({"Ticker": table.index, "Weight": (table[pick] * 100).round(1).values})
     base = alt.Chart(data).encode(
-        x=alt.X("Ticker:N", sort="-y", title=None, axis=alt.Axis(labelAngle=0, ticks=False)),
+        x=alt.X("Ticker:N", sort=list(table["Current"].sort_values(ascending=False, kind="stable").index), title=None, axis=alt.Axis(labelAngle=0, ticks=False)),
         y=alt.Y("Weight:Q", title=None, axis=None, scale=alt.Scale(domain=[0, max(data["Weight"].max() * 1.15, 1)])),
         tooltip=["Ticker", alt.Tooltip("Weight:Q", format=".1f")])
     bars = base.mark_bar(color=COLORS[0], cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -221,7 +223,7 @@ with left:
     head.subheader("My portfolio", help="The total is 100%. Weights update when you press Go. Add a row at the bottom. "
                    "Type CASH for cash. Min and Max start at 2% and 20%; a blank means no limit. "
                    "To delete rows, tick them on the left, press the bin icon, then Go.")
-    button.button("Q", key="q", shortcut="Q", help="Quickscope", on_click=toggle_scope, width="stretch",
+    button.button("Q", key="q", shortcut="Q", help="Quickscope", on_click=toggle_scope,
                   type="primary" if s.get("scope") else "secondary")
 
 with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
