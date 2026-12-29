@@ -182,7 +182,8 @@ def weight_bars(table):
         y=alt.Y("Weight:Q", title=None, axis=None, scale=alt.Scale(domain=[0, max(data["Weight"].max() * 1.15, 1)])),
         tooltip=["Ticker", alt.Tooltip("Weight:Q", format=".1f")])
     bars = base.mark_bar(color=COLORS[0], cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
-    labels = base.mark_text(dy=-8, color="#9ca3af").encode(text=alt.Text("Weight:Q", format=".1f"))
+    labels = base.mark_text(dy=-10, color="#fbbf24", fontSize=15, fontWeight="bold").encode(
+        text=alt.Text("Weight:Q", format=".0f"))
     st.altair_chart((bars + labels).properties(height=230).configure_view(strokeWidth=0), width="stretch")
 
 
@@ -232,11 +233,10 @@ with left, st.form("holdings", border=False):  # editing inside a form does not 
                                            **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c],
                                                                   step=0.1, format="%g")
                                               for c in LIMITS}})
-    go_col, a, b = st.columns([1, 2, 2], vertical_alignment="center")
+    a, b, go_col = st.columns([2, 2, 1], vertical_alignment="bottom")
+    index = a.text_input("Index for comparison", "SPY").upper().strip() or "SPY"
+    years = b.selectbox("Time period", [1, 3, 5], format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}")
     go = go_col.form_submit_button("Go", type="primary", width="stretch")
-    index = a.text_input("Compare with", "SPY", label_visibility="collapsed").upper().strip() or "SPY"
-    years = b.selectbox("History", [1, 3, 5], format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}",
-                        label_visibility="collapsed")
 
 with left:
     quickscope(s.table, bool(s.get("scope")))
