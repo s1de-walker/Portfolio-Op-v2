@@ -307,7 +307,7 @@ lines[index] = returns[index]
 with right:
     perf, alloc = st.tabs(["Performance", "Weights (%)"])
     with alloc:
-        st.dataframe((table * 100).round(2), width="stretch", height="content")
+        st.dataframe((table * 100).round(1), width="stretch", height="content")
     with perf:
         chart(lines, 320)
         st.dataframe(metrics(lines), width="stretch")
