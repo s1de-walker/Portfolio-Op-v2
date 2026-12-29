@@ -104,7 +104,7 @@ def metrics(daily):
     return pd.DataFrame({"Return %": (curve.iloc[-1] - 1) * 100,
                          "Volatility %": vol * 100,
                          "Sharpe": (daily.mean() * 252 - CASH_RATE) / vol,
-                         "Max drawdown %": (curve / peak - 1).min() * 100}).round(2)
+                         "Max drawdown %": (curve / peak - 1).min() * 100}).round(1)
 
 
 def growth(daily):
