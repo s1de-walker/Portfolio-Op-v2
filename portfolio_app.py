@@ -113,52 +113,50 @@ def growth(daily):
     return pd.concat([start, curve])
 
 
-SCOPE = """<style>
-body{margin:0;font:14px system-ui,sans-serif;color:#31333f}
-table{width:100%;border-collapse:collapse}
-td,th{height:24px;padding:0 10px;text-align:right;border-bottom:1px solid #eee}
-th{font-weight:500;color:#808495}td:first-child,th:first-child{text-align:left}
-tbody tr:hover{background:#eff6ff;cursor:crosshair}
-#pop{display:none;position:fixed;pointer-events:none;background:#fff;border:1px solid #d1d5db;
-border-radius:6px;box-shadow:0 4px 14px #0002;padding:4px}
-</style><table><thead><tr><th>Ticker</th><th>Amount ($)</th><th>Weight (%)</th></tr></thead>
-<tbody></tbody></table><div id="pop"></div>
-<script>
-const ROWS=__ROWS__, D=__DATA__, pop=document.getElementById("pop");
+SCOPE = """<script>
+const D=__DATA__, ON=__ON__, P=window.parent, doc=P.document;
+if(P.qsOff) P.qsOff();  // remove the previous listener and popup
 function draw(t){
-  const d=D[t]; if(!d) return "No price chart for "+t;
+  const d=D[t]; if(!d) return `<div style="padding:4px 8px">${t}: no chart yet. Press Go.</div>`;
   const v=d.v, lo=Math.min(...v), hi=Math.max(...v), r=(v[v.length-1]/v[0]-1)*100;
-  const y=p=>130-(p-lo)/((hi-lo)||1)*96, col=r>=0?"#15803d":"#dc2626";
-  let s=`<svg width="280" height="156" font-size="11" fill="#6b7280">
-  <text x="4" y="14" font-size="13" font-weight="600" fill="#111">${t}</text>
+  const y=p=>130-(p-lo)/((hi-lo)||1)*96, col=r>=0?"#4ade80":"#f87171";
+  let s=`<svg width="280" height="156" font-size="11" fill="#9ca3af" style="display:block">
+  <text x="4" y="14" font-size="13" font-weight="600" fill="#f9fafb">${t}</text>
   <text x="276" y="14" font-size="13" text-anchor="end" fill="${col}">${r>=0?"+":""}${r.toFixed(1)}%</text>`;
-  [hi,(hi+lo)/2,lo].forEach(p=>s+=`<path d="M4 ${y(p)}H232" stroke="#eee"/><text x="276" y="${y(p)+4}" text-anchor="end">$${p.toFixed(hi<20?2:0)}</text>`);
+  [hi,(hi+lo)/2,lo].forEach(p=>s+=`<path d="M4 ${y(p)}H232" stroke="#2d333b"/><text x="276" y="${y(p)+4}" text-anchor="end">$${p.toFixed(hi<20?2:0)}</text>`);
   const pts=v.map((p,i)=>(4+i*228/(v.length-1))+","+y(p)).join(" ");
   return s+`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4"/>
   <text x="4" y="150">${d.a}</text><text x="232" y="150" text-anchor="end">${d.b}</text></svg>`;
 }
-ROWS.forEach(([t,a,w])=>{
-  const tr=document.querySelector("tbody").insertRow();
-  [t,a.toFixed(2),w.toFixed(2)].forEach(x=>tr.insertCell().textContent=x);
-  tr.onmouseenter=()=>{pop.innerHTML=draw(t);pop.style.display="block"};
-  tr.onmouseleave=()=>pop.style.display="none";
-  tr.onmousemove=e=>{
+if(ON){
+  const pop=doc.body.appendChild(doc.createElement("div"));
+  pop.style.cssText="display:none;position:fixed;z-index:100000;pointer-events:none;background:#0e1117;color:#f9fafb;border:1px solid #3a3f4b;border-radius:6px;padding:4px;font:12px sans-serif";
+  const move=e=>{
+    const grid=e.target.closest('[data-testid="stDataFrame"]'), form=e.target.closest('[data-testid="stForm"]');
+    let t="";
+    if(grid && form){  // the holdings table: work out which row is under the pointer
+      const box=grid.getBoundingClientRect(), count=__ROWS__+1;  // +1 for the empty add row
+      const row=Math.floor((e.clientY-box.top-35)/((box.height-37)/count));
+      const cell=row>=0 && grid.querySelector(`[data-testid="glide-cell-1-${row}"]`);
+      if(cell) t=cell.textContent.trim().toUpperCase();
+    }
+    if(!t || t==="CASH"){pop.style.display="none";return;}
+    pop.innerHTML=draw(t); pop.style.display="block";
     let x=e.clientX+16, y=e.clientY+16;
-    if(x+pop.offsetWidth>innerWidth) x=e.clientX-pop.offsetWidth-16;
-    if(y+pop.offsetHeight>innerHeight) y=e.clientY-pop.offsetHeight-16;
-    pop.style.left=x+"px"; pop.style.top=Math.max(y,0)+"px";
+    if(x+pop.offsetWidth>P.innerWidth) x=e.clientX-pop.offsetWidth-16;
+    if(y+pop.offsetHeight>P.innerHeight) y=e.clientY-pop.offsetHeight-16;
+    pop.style.left=x+"px"; pop.style.top=y+"px";
   };
-});
-document.addEventListener("keydown",e=>{  // Q still works after clicking in the list
-  if(e.key.toLowerCase()==="q") window.parent.document.querySelector(".st-key-q button").click();
-});
+  doc.addEventListener("mousemove",move,true);
+  P.qsOff=()=>{doc.removeEventListener("mousemove",move,true);pop.remove();P.qsOff=null;};
+}
 </script>"""
 
 
-def quickscope(table):
-    """Holdings list where hovering a row shows its last 2 years."""
+def quickscope(table, on):
+    """When on, hovering a row of the holdings table shows its last 2 years."""
     data = {}
-    for t in dict.fromkeys(table["Ticker"]):
+    for t in dict.fromkeys(table["Ticker"]) if on else []:
         if t in ("", "CASH"):
             continue
         try:
@@ -167,9 +165,8 @@ def quickscope(table):
             continue  # the popup says there is no chart
         p = p[p.index >= p.index[-1] - pd.DateOffset(years=2)]
         data[t] = {"v": [round(float(x), 2) for x in p], "a": f"{p.index[0]:%b %Y}", "b": f"{p.index[-1]:%b %Y}"}
-    rows = table[["Ticker", "Amount ($)", "Weight (%)"]].values.tolist()
-    components.html(SCOPE.replace("__ROWS__", json.dumps(rows)).replace("__DATA__", json.dumps(data)),
-                    height=max(25 * len(rows) + 40, 220))
+    components.html(SCOPE.replace("__DATA__", json.dumps(data)).replace("__ON__", json.dumps(on))
+                    .replace("__ROWS__", str(len(table))), height=0)
 
 
 def toggle_scope():
@@ -209,28 +206,22 @@ with left:
     button.button("Q", key="q", shortcut="Q", help="Quickscope", on_click=toggle_scope, width="stretch",
                   type="primary" if s.get("scope") else "secondary")
 
-s.setdefault("bench", "SPY")
-s.setdefault("years", 1)
-s.bench, s.years = s.bench, s.years  # keep both while the editor is hidden
-go = False
-index, years = s.bench.upper().strip() or "SPY", s.years
-if s.get("scope"):
-    with left:
-        quickscope(s.table)
-else:
-    with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
-        edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
-                                row_height=24, hide_index=True, disabled=["Weight (%)"], width="stretch",
-                                column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
-                                column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
-                                               "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
-                                               **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c])
-                                                  for c in LIMITS}})
-        go_col, a, b = st.columns([1, 2, 2], vertical_alignment="center")
-        go = go_col.form_submit_button("Go", type="primary", width="stretch")
-        index = a.text_input("Compare with", key="bench", label_visibility="collapsed").upper().strip() or "SPY"
-        years = b.selectbox("History", [1, 3, 5], key="years", format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}",
-                            label_visibility="collapsed")
+with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
+    edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
+                            row_height=24, hide_index=True, disabled=["Weight (%)"], width="stretch",
+                            column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
+                            column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
+                                           "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
+                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c])
+                                              for c in LIMITS}})
+    go_col, a, b = st.columns([1, 2, 2], vertical_alignment="center")
+    go = go_col.form_submit_button("Go", type="primary", width="stretch")
+    index = a.text_input("Compare with", "SPY", label_visibility="collapsed").upper().strip() or "SPY"
+    years = b.selectbox("History", [1, 3, 5], format_func=lambda y: f"Last {y} year{'s' if y > 1 else ''}",
+                        label_visibility="collapsed")
+
+with left:
+    quickscope(s.table, bool(s.get("scope")))
 
 if go:
     s.table = with_weights(edited)
