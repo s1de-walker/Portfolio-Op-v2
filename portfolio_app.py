@@ -211,6 +211,7 @@ def chart(daily, height):
 
 st.set_page_config(page_title="My portfolio", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
+st.subheader("Portfolio Optimizer")
 s = st.session_state
 if "table" not in s:
     saved = pd.read_csv(SAVE) if SAVE.exists() else pd.DataFrame(
