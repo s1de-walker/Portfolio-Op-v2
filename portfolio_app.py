@@ -106,6 +106,20 @@ def growth(daily):
     return pd.concat([start, curve])
 
 
+COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
+
+
+@st.fragment  # changing the filter redraws only this chart
+def chart(daily, key):
+    names = list(daily.columns)
+    shown = st.multiselect("Show", names, default=names, key=f"{key}-{'-'.join(names)}")
+    if shown:  # each series keeps its colour whatever else is shown
+        st.line_chart(growth(daily)[shown], y_label="Return %",
+                      color=[COLORS[names.index(n) % len(COLORS)] for n in shown])
+    else:
+        st.info("Pick at least one series to see the chart.")
+
+
 st.set_page_config(page_title="My portfolio", layout="centered")
 st.title("My portfolio")
 s = st.session_state
@@ -188,7 +202,7 @@ mine = returns[weights.index] @ weights
 compare = pd.DataFrame({"My portfolio": mine, index: returns[index]})
 
 st.subheader(f"My portfolio vs {index}")
-st.line_chart(growth(compare), y_label="Return %")
+chart(compare, "compare")
 st.dataframe(metrics(compare), width="stretch")
 
 st.header("Portfolio optimization")
@@ -218,7 +232,7 @@ st.dataframe((table * 100).round(2), width="stretch", height="content")
 lines = pd.DataFrame({name: returns[table.index] @ table[name] for name in table})
 lines[index] = returns[index]
 st.subheader("Performance")
-st.line_chart(growth(lines), y_label="Return %")
+chart(lines, "optimised")
 st.dataframe(metrics(lines), width="stretch")
 st.caption("The optimised portfolios and their average are worked out from the same period shown, so they look better "
            "than they would have in real time. Weights are held constant. USD, dividends included. "
