@@ -210,6 +210,7 @@ for name, w in best.items():
         w["CASH"] = cash
     table[name] = w.reindex(weights.index)
 table = pd.DataFrame(table)
+table["Average weight"] = table[["Min volatility", "Max Sharpe", "Risk parity"]].mean(axis=1)
 
 st.subheader("Weights (%)")
 st.dataframe((table * 100).round(2), width="stretch", height="content")
@@ -219,6 +220,6 @@ lines[index] = returns[index]
 st.subheader("Performance")
 st.line_chart(growth(lines), y_label="Return %")
 st.dataframe(metrics(lines), width="stretch")
-st.caption("The three new portfolios are worked out from the same period shown, so they look better "
+st.caption("The optimised portfolios and their average are worked out from the same period shown, so they look better "
            "than they would have in real time. Weights are held constant. USD, dividends included. "
            f"Cash stays at your current share. Sharpe uses a {CASH_RATE:.1%} cash rate.")
