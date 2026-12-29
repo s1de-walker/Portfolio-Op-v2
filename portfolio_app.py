@@ -182,7 +182,7 @@ def weight_bars(table):
         y=alt.Y("Weight:Q", title=None, axis=None, scale=alt.Scale(domain=[0, max(data["Weight"].max() * 1.15, 1)])),
         tooltip=["Ticker", alt.Tooltip("Weight:Q", format=".1f")])
     bars = base.mark_bar(color=COLORS[0], cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
-    labels = base.mark_text(dy=-10, color="#fbbf24", fontSize=15, fontWeight="bold").encode(
+    labels = base.mark_text(dy=-10, color="#ffffff", fontSize=15, fontWeight="bold").encode(
         text=alt.Text("Weight:Q", format=".0f"))
     st.altair_chart((bars + labels).properties(height=230).configure_view(strokeWidth=0), width="stretch")
 
