@@ -172,6 +172,20 @@ def quickscope(table, on):
     components.html(SCOPE.replace("__DATA__", json.dumps(data)).replace("__ON__", json.dumps(on)), height=0)
 
 
+@st.fragment  # picking another portfolio redraws only this chart
+def weight_bars(table):
+    pick = st.segmented_control("Portfolio", list(table.columns), default="Average weight",
+                                label_visibility="collapsed", key="bars") or "Average weight"
+    data = pd.DataFrame({"Ticker": table.index, "Weight": (table[pick] * 100).round(1).values})
+    base = alt.Chart(data).encode(
+        x=alt.X("Ticker:N", sort="-y", title=None, axis=alt.Axis(labelAngle=0, ticks=False)),
+        y=alt.Y("Weight:Q", title=None, axis=None, scale=alt.Scale(domain=[0, max(data["Weight"].max() * 1.15, 1)])),
+        tooltip=["Ticker", alt.Tooltip("Weight:Q", format=".1f")])
+    bars = base.mark_bar(color=COLORS[0], cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+    labels = base.mark_text(dy=-8, color="#9ca3af").encode(text=alt.Text("Weight:Q", format=".1f"))
+    st.altair_chart((bars + labels).properties(height=230).configure_view(strokeWidth=0), width="stretch")
+
+
 def toggle_scope():
     st.session_state.scope = not st.session_state.get("scope", False)
 
@@ -306,9 +320,10 @@ lines[index] = returns[index]
 with right:
     perf, alloc = st.tabs(["Performance", "Weights (%)"])
     with alloc:
-        st.dataframe((table * 100).round(1), width="content", height="content", row_height=28,
+        st.dataframe((table * 100).round(1), width="stretch", height="content", row_height=28,
                      column_config={n: st.column_config.NumberColumn(format="%.1f", alignment="center")
                                     for n in table.columns})
+        weight_bars(table)
     with perf:
         chart(lines, 320)
         st.dataframe(metrics(lines), width="stretch",
