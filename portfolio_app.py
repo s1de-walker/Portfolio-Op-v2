@@ -227,6 +227,8 @@ with left:
     button.button("Q", key="q", shortcut="Q", help="Quickscope", on_click=toggle_scope,
                   type="primary" if s.get("scope") else "secondary")
 
+left.markdown('<div style="height:39px"></div>', unsafe_allow_html=True)
+
 with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
     edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
                             row_height=24, hide_index=True, disabled=["Weight (%)"], width="stretch",
