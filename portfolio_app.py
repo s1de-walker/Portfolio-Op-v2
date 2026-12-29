@@ -15,12 +15,15 @@ START = {"EQWL": 1700, "URTH": 1500, "IXUS": 1400, "SCHD": 1000, "IXC": 700, "VY
 
 
 LIMITS = ["Min %", "Max %"]
+DEFAULTS = {"Min %": 2.0, "Max %": 20.0}
 
 
 def with_weights(df):
     df = df.copy()
-    for col in LIMITS:  # blank means no limit
+    cash = df["Ticker"].fillna("").astype(str).str.upper().str.strip() == "CASH"
+    for col in LIMITS:  # blank gets the default, except on CASH
         df[col] = pd.to_numeric(df[col], errors="coerce").astype(float) if col in df else np.nan
+        df.loc[df[col].isna() & ~cash, col] = DEFAULTS[col]
     df["Ticker"] = df["Ticker"].fillna("").astype(str).str.upper().str.strip()
     df["Amount ($)"] = pd.to_numeric(df["Amount ($)"], errors="coerce").fillna(0.0).clip(lower=0).astype(float)
     total = df["Amount ($)"].sum()
@@ -115,7 +118,7 @@ with st.form("holdings"):  # editing inside a form does not rerun the page
                             column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
                             column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
                                            "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
-                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100)
+                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c])
                                               for c in LIMITS}})
     go = st.form_submit_button("Go", type="primary")
 
@@ -130,7 +133,7 @@ if go:
     st.rerun()
 
 st.caption(f"Total: ${s.table['Amount ($)'].sum():,.2f}. Weights update when you press Go. "
-           "Add a row at the bottom. Type CASH for cash. Blank Min or Max means no limit.")
+           "Add a row at the bottom. Type CASH for cash. Min and Max start at 2% and 20%. To delete rows, tick them on the left, press the bin icon, then Go.")
 
 if not s.get("submitted"):
     st.stop()
