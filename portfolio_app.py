@@ -117,7 +117,7 @@ SCOPE = """<script>
 const D=__DATA__, ON=__ON__, P=window.parent, doc=P.document;
 if(P.qsOff) P.qsOff();  // remove the previous listener and popup
 function draw(t){
-  const d=D[t]; if(!d) return `<div style="padding:4px 8px">${t}: no chart yet. Press Go.</div>`;
+  const d=D[t];
   const v=d.v, lo=Math.min(...v), hi=Math.max(...v), r=(v[v.length-1]/v[0]-1)*100;
   const y=p=>130-(p-lo)/((hi-lo)||1)*96, col=r>=0?"#4ade80":"#f87171";
   let s=`<svg width="280" height="156" font-size="11" fill="#9ca3af" style="display:block">
@@ -134,13 +134,17 @@ if(ON){
   const move=e=>{
     const grid=e.target.closest('[data-testid="stDataFrame"]'), form=e.target.closest('[data-testid="stForm"]');
     let t="";
-    if(grid && form){  // the holdings table: work out which row is under the pointer
-      const box=grid.getBoundingClientRect(), count=__ROWS__+1;  // +1 for the empty add row
-      const row=Math.floor((e.clientY-box.top-35)/((box.height-37)/count));
-      const cell=row>=0 && grid.querySelector(`[data-testid="glide-cell-1-${row}"]`);
-      if(cell) t=cell.textContent.trim().toUpperCase();
+    if(grid && form){  // row geometry is read from the table as it is now, including new rows
+      const table=grid.querySelector('[role="grid"]'), view=grid.querySelector('.dvn-scroller');
+      if(table && view){
+        const count=table.getAttribute("aria-rowcount")-1;  // without the header
+        const y=e.clientY-view.getBoundingClientRect().top;
+        const row=Math.floor((y+view.scrollTop-35)/((view.scrollHeight-36)/count));
+        const cell=y>=35 && row>=0 && grid.querySelector(`[data-testid="glide-cell-1-${row}"]`);
+        if(cell) t=cell.textContent.trim().toUpperCase();
+      }
     }
-    if(!t || t==="CASH"){pop.style.display="none";return;}
+    if(!D[t]){pop.style.display="none";return;}  // nothing to show for this row
     pop.innerHTML=draw(t); pop.style.display="block";
     let x=e.clientX+16, y=e.clientY+16;
     if(x+pop.offsetWidth>P.innerWidth) x=e.clientX-pop.offsetWidth-16;
@@ -165,8 +169,7 @@ def quickscope(table, on):
             continue  # the popup says there is no chart
         p = p[p.index >= p.index[-1] - pd.DateOffset(years=2)]
         data[t] = {"v": [round(float(x), 2) for x in p], "a": f"{p.index[0]:%b %Y}", "b": f"{p.index[-1]:%b %Y}"}
-    components.html(SCOPE.replace("__DATA__", json.dumps(data)).replace("__ON__", json.dumps(on))
-                    .replace("__ROWS__", str(len(table))), height=0)
+    components.html(SCOPE.replace("__DATA__", json.dumps(data)).replace("__ON__", json.dumps(on)), height=0)
 
 
 def toggle_scope():
