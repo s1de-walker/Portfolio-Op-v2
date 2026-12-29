@@ -22,7 +22,7 @@ CSS = """<style>
 header[data-testid="stHeader"] {display: none;}
 .st-key-q button kbd, .st-key-q button [data-testid*="hortcut"] {display: none;}
 .block-container {padding: 1.5rem 2rem 1rem; max-width: 1500px;}
-.st-key-q {width: 32px !important; margin-left: auto;}
+.st-key-q {width: 32px !important; margin-left: auto; position: relative; top: 5px;}
 .st-key-q button {width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 8px;}
 </style>"""
 
@@ -211,7 +211,6 @@ def chart(daily, height):
 
 st.set_page_config(page_title="My portfolio", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
-st.title("Portfolio Optimizer")
 s = st.session_state
 if "table" not in s:
     saved = pd.read_csv(SAVE) if SAVE.exists() else pd.DataFrame(
@@ -220,14 +219,12 @@ if "table" not in s:
 
 left, right = st.columns([2, 3], gap="large")
 with left:
-    head, button = st.columns([3, 1])
+    head, button = st.columns([3, 1], vertical_alignment="center")
     head.subheader("My portfolio", help="The total is 100%. Weights update when you press Go. Add a row at the bottom. "
                    "Type CASH for cash. Min and Max start at 2% and 20%; a blank means no limit. "
                    "To delete rows, tick them on the left, press the bin icon, then Go.")
     button.button("Q", key="q", shortcut="Q", help="Quickscope", on_click=toggle_scope,
                   type="primary" if s.get("scope") else "secondary")
-
-left.markdown('<div style="height:39px"></div>', unsafe_allow_html=True)
 
 with left, st.form("holdings", border=False):  # editing inside a form does not rerun the page
     edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
