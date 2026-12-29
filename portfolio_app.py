@@ -36,7 +36,7 @@ def with_weights(df):
     df["Ticker"] = df["Ticker"].fillna("").astype(str).str.upper().str.strip()
     df["Amount ($)"] = pd.to_numeric(df["Amount ($)"], errors="coerce").fillna(0.0).clip(lower=0).astype(float)
     total = df["Amount ($)"].sum()
-    df["Weight (%)"] = (df["Amount ($)"] / total * 100).round(2) if total else 0.0
+    df["Weight (%)"] = (df["Amount ($)"] / total * 100).round(1) if total else 0.0
     return df.reset_index(drop=True)
 
 
@@ -123,7 +123,7 @@ function draw(t){
   let s=`<svg width="280" height="156" font-size="11" fill="#9ca3af" style="display:block">
   <text x="4" y="14" font-size="13" font-weight="600" fill="#f9fafb">${t}</text>
   <text x="276" y="14" font-size="13" text-anchor="end" fill="${col}">${r>=0?"+":""}${r.toFixed(1)}%</text>`;
-  [hi,(hi+lo)/2,lo].forEach(p=>s+=`<path d="M4 ${y(p)}H232" stroke="#2d333b"/><text x="276" y="${y(p)+4}" text-anchor="end">$${p.toFixed(hi<20?2:0)}</text>`);
+  [hi,(hi+lo)/2,lo].forEach(p=>s+=`<path d="M4 ${y(p)}H232" stroke="#2d333b"/><text x="276" y="${y(p)+4}" text-anchor="end">$${p.toFixed(hi<20?1:0)}</text>`);
   const pts=v.map((p,i)=>(4+i*228/(v.length-1))+","+y(p)).join(" ");
   return s+`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.4"/>
   <text x="4" y="150">${d.a}</text><text x="232" y="150" text-anchor="end">${d.b}</text></svg>`;
@@ -197,7 +197,7 @@ if "table" not in s:
         {"Ticker": list(START), "Amount ($)": list(START.values())})
     s.table, s.version = with_weights(saved), 0
 
-left, right = st.columns(2, gap="large")
+left, right = st.columns([2, 3], gap="large")
 with left:
     head, button = st.columns([3, 1])
     head.subheader("My portfolio", help="The total is 100%. Weights update when you press Go. Add a row at the bottom. "
@@ -210,9 +210,10 @@ with left, st.form("holdings", border=False):  # editing inside a form does not 
     edited = st.data_editor(s.table, key=f"editor{s.version}", num_rows="dynamic", height="content",
                             row_height=24, hide_index=True, disabled=["Weight (%)"], width="stretch",
                             column_order=["Ticker", "Amount ($)", "Weight (%)"] + LIMITS,
-                            column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
-                                           "Weight (%)": st.column_config.NumberColumn(format="%.2f"),
-                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c])
+                            column_config={"Amount ($)": st.column_config.NumberColumn(min_value=0, format="%.0f"),
+                                           "Weight (%)": st.column_config.NumberColumn(format="%.1f"),
+                                           **{c: st.column_config.NumberColumn(min_value=0, max_value=100, default=DEFAULTS[c],
+                                                                  step=0.1, format="%g")
                                               for c in LIMITS}})
     go_col, a, b = st.columns([1, 2, 2], vertical_alignment="center")
     go = go_col.form_submit_button("Go", type="primary", width="stretch")
@@ -266,12 +267,7 @@ if len(returns) < 30:
 if "CASH" in weights:
     returns["CASH"] = CASH_RATE / 252
 
-mine = returns[weights.index] @ weights
-compare = pd.DataFrame({"My portfolio": mine, index: returns[index]})
-
 with left:
-    chart(compare, 205)
-    st.dataframe(metrics(compare), width="stretch")
     if first > wanted + pd.Timedelta(days=7):
         young = [f"{t} (from {close[t].first_valid_index():%d %b %Y})" for t in tickers
                  if close[t].first_valid_index() > wanted + pd.Timedelta(days=7)]
@@ -307,9 +303,12 @@ lines[index] = returns[index]
 with right:
     perf, alloc = st.tabs(["Performance", "Weights (%)"])
     with alloc:
-        st.dataframe((table * 100).round(1), width="stretch", height="content")
+        st.dataframe((table * 100).round(1), width="content", height="content", row_height=28,
+                     column_config={n: st.column_config.NumberColumn(format="%.1f", alignment="center")
+                                    for n in table.columns})
     with perf:
         chart(lines, 320)
-        st.dataframe(metrics(lines), width="stretch")
+        st.dataframe(metrics(lines), width="stretch",
+                     column_config={n: st.column_config.NumberColumn(format="%.1f") for n in metrics(lines).columns})
     st.caption("Weights are in %. Optimised using the same period shown, so results look better than they would "
                f"have in real time. Constant weights, USD, dividends included, {CASH_RATE:.1%} cash rate.")
