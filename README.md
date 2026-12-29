@@ -1,1 +1,3 @@
-# Target portfolio and optimiser
+# Portfolio Optimizer
+
+![](./folder-name/image-name.png)
