@@ -1,3 +1,3 @@
 # Portfolio Optimizer
 
-![](./folder-name/image-name.png)
+![](./pics/Screenshot_app2.png)
