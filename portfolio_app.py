@@ -14,7 +14,7 @@ SAVE = Path(__file__).with_name("holdings.csv")
 PROXY = {"FGDL": "GLD"}  # fund: similar older fund used to fill in missing early history
 CASH_RATE = 0.035  # used for Sharpe, and as the return on a CASH row
 START = {"EQWL": 1700, "URTH": 1500, "IXUS": 1400, "SCHD": 1000, "IXC": 700, "VYMI": 600,
-         "IXJ": 400, "JXI": 300, "BOTZ": 200, "UFOX": 200, "FGDL": 500, "GLD": 500, "CASH": 1000}
+         "IXJ": 400, "JXI": 300, "BOTZ": 200, "UFOX": 200, "GLD": 1000, "CASH": 1000}
 LIMITS = ["Min %", "Max %"]
 DEFAULTS = {"Min %": 2.0, "Max %": 20.0}
 COLORS = ["#2563eb", "#9ca3af", "#0d9488", "#d97706", "#7c3aed", "#db2777"]
